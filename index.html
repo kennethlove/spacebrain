@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spacebrain</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Spacebrain</h1>
+      <label>Search <input id="filter-text" type="search" placeholder="title…" /></label>
+      <label>Type <select id="filter-type"><option value="">all</option></select></label>
+      <label>From <input id="filter-from" type="date" /></label>
+      <label>To <input id="filter-to" type="date" /></label>
+      <span id="status">loading…</span>
+    </header>
+    <div id="view"><svg id="svg"></svg></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

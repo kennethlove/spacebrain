@@ -1,6 +1,7 @@
-// WHY: gray-matter — frontmatter is YAML; hand-rolling a YAML subset invites
-// silent parse bugs. Stdlib has no YAML reader.
-import matter from "gray-matter";
+// WHY: `yaml` — frontmatter parsing that runs in both Node and the browser.
+// gray-matter was the first pick but references Buffer and crashes the SPA
+// bundle; stdlib has no YAML reader either way.
+import { parse as parseYaml } from "yaml";
 import { REQUIRED_FIELDS } from "./types.js";
 
 const LINK_RE = /\[\[([^\[\]|#]+)(?:#[^\[\]|]*)?(?:\|([^\[\]]+))?\]\]/g;
@@ -18,11 +19,13 @@ export interface ParsedNote {
   missing: string[];
 }
 
-function toDate(value: Date | string | number | undefined): Date | null {
+function toDate(value: unknown): Date | null {
   if (value instanceof Date) return value;
-  if (value === undefined) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (typeof value === "string" || typeof value === "number") {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
 }
 
 /** Strip `.md`, normalize to forward slashes. */
@@ -30,8 +33,22 @@ export function normalizeId(path: string): string {
   return path.replace(/\\/g, "/").replace(/\.md$/i, "");
 }
 
+function splitFrontmatter(raw: string): {
+  data: Record<string, unknown>;
+  content: string;
+} {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
+  if (!match) return { data: {}, content: raw };
+  const parsed = parseYaml(match[1] ?? "");
+  const data =
+    typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
+  return { data, content: raw.slice(match[0].length) };
+}
+
 export function parseNote(id: string, raw: string, mtime: Date): ParsedNote {
-  const { data, content } = matter(raw);
+  const { data, content } = splitFrontmatter(raw);
   const { created, updated, title, asset, ...attrs } = data;
   const missing: string[] = [];
 

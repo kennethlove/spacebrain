@@ -1,12 +1,9 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, extname, basename } from "node:path";
-import { parseNote, normalizeId } from "./parse.js";
-import type { Graph, Node, Edge } from "./types.js";
+import { join } from "node:path";
+import { buildGraph } from "./build.js";
+import { basename, extname } from "./path-utils.js";
+import type { Graph } from "./types.js";
 import { MEDIA_EXTENSIONS } from "./types.js";
-
-function edgeKey(from: string, to: string): string {
-  return `${from}\u0000${to}`;
-}
 
 async function walk(dir: string, out: string[] = []): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -24,15 +21,15 @@ function isMedia(path: string): boolean {
 /**
  * Write a sidecar `<asset>.md` for a media file that has none.
  * created/updated fall back to file mtime (EXIF left for later).
- * Idempotent: returns null when the sidecar already exists.
+ * Idempotent: skips when the sidecar already exists.
  */
 async function ensureSidecar(
   root: string,
   mediaPath: string,
   files: Set<string>,
-): Promise<string | null> {
+): Promise<void> {
   const sidecar = `${mediaPath}.md`;
-  if (files.has(sidecar)) return null;
+  if (files.has(sidecar)) return;
   const mtime = (await stat(mediaPath)).mtime;
   const title = basename(mediaPath, extname(mediaPath));
   const relMedia = mediaPath.slice(root.length + 1).replace(/\\/g, "/");
@@ -46,66 +43,28 @@ async function ensureSidecar(
     "",
   ].join("\n");
   await writeFile(sidecar, body, { flag: "wx" });
-  return sidecar;
 }
 
 /**
- * Scan a vault: parse every `.md`, auto-generate sidecars for orphan media,
- * resolve `[[links]]` into weighted edges.
+ * Scan a vault on disk: auto-generate sidecars for orphan media, then
+ * delegate graph construction to the pure builder.
  */
 export async function scanVault(root: string): Promise<Graph> {
   const paths = await walk(root);
   const files = new Set(paths);
 
   for (const path of paths) {
-    if (isMedia(path) && !files.has(`${path}.md`)) {
-      await ensureSidecar(root, path, files);
-    }
+    if (isMedia(path)) await ensureSidecar(root, path, files);
   }
 
-  const mdPaths = (await walk(root)).filter((p) => p.toLowerCase().endsWith(".md"));
-  const nodes = new Map<string, Node>();
-  const byTitle = new Map<string, string>();
-  const parsedAll: Array<{ id: string; links: string[] }> = [];
-
-  for (const path of mdPaths) {
-    const raw = await readFile(path, "utf8");
-    const mtime = (await stat(path)).mtime;
-    const id = normalizeId(path.slice(root.length + 1));
-    const parsed = parseNote(id, raw, mtime);
-    parsedAll.push({ id, links: parsed.links });
-    const node: Node = {
-      id,
-      title: parsed.title,
-      created: parsed.created,
-      updated: parsed.updated,
-      attributes: parsed.attributes,
-      asset: parsed.asset,
-      body: parsed.body,
-    };
-    nodes.set(id, node);
-    byTitle.set(parsed.title.toLowerCase(), id);
-    byTitle.set(basename(id).toLowerCase(), id);
+  const entries = [];
+  for (const path of await walk(root)) {
+    if (!path.toLowerCase().endsWith(".md")) continue;
+    entries.push({
+      path: path.slice(root.length + 1),
+      raw: await readFile(path, "utf8"),
+      mtime: (await stat(path)).mtime,
+    });
   }
-
-  const edges = new Map<string, Edge>();
-  const dangling: string[] = [];
-
-  for (const { id: from, links } of parsedAll) {
-    for (const target of links) {
-    const to =
-      byTitle.get(target.toLowerCase()) ??
-      byTitle.get(basename(target).toLowerCase());
-    if (!to) {
-      if (!dangling.includes(target)) dangling.push(target);
-      continue;
-    }
-    const key = edgeKey(from, to);
-    const edge = edges.get(key);
-    if (edge) edge.weight += 1;
-    else edges.set(key, { from, to, weight: 1 });
-    }
-  }
-
-  return { nodes, edges, dangling };
+  return buildGraph(entries);
 }
