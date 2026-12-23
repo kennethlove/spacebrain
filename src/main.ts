@@ -71,7 +71,7 @@ let baseStatus = "";
 let graph: Graph;
 let mode: Mode = { kind: "timeline" };
 let selectedId: string | null = null;
-let transform = { x: 0, y: Math.round(window.innerHeight * 0.45) - AXIS_Y, k: 1 };
+const transform = { x: 0, y: Math.round(window.innerHeight * 0.45) - AXIS_Y, k: 1 };
 
 const root = document.createElementNS(SVG_NS, "g");
 const axisGroup = document.createElementNS(SVG_NS, "g");
@@ -81,6 +81,7 @@ root.append(axisGroup, edgeGroup, nodeGroup);
 svg.append(root);
 
 const dotEls = new Map<string, { circle: SVGCircleElement; label: SVGTextElement }>();
+let domOrder: string[] = [];
 let currentDots = new Map<string, Dot>();
 let animation: number | null = null;
 
@@ -116,6 +117,12 @@ function resolveTarget(param: string): string | null {
   return null;
 }
 
+function renderAttribute(value: unknown): string {
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "object" && value !== null) return JSON.stringify(value);
+  return String(value);
+}
+
 function openDetail(id: string): void {
   const node = graph.nodes.get(id);
   if (!node) return;
@@ -133,12 +140,7 @@ function openDetail(id: string): void {
   addRow("created", node.created.toLocaleString());
   addRow("updated", node.updated.toLocaleString());
   for (const [key, value] of Object.entries(node.attributes)) {
-    const rendered = Array.isArray(value)
-      ? value.join(", ")
-      : typeof value === "object" && value !== null
-        ? JSON.stringify(value)
-        : String(value);
-    addRow(key, rendered);
+    addRow(key, renderAttribute(value));
   }
   detailMeta.append(dl);
 
@@ -315,7 +317,13 @@ function paint(dots: Map<string, Dot>, layout: Layout): void {
     live.add(id);
     let els = dotEls.get(id);
     if (!els) {
-      const circle = el("circle", { class: "node", tabindex: "0", "data-id": id });
+      const circle = el("circle", {
+        class: "node",
+        tabindex: "0",
+        role: "button",
+        "data-id": id,
+        "aria-label": `${dot.label} — open`,
+      });
       circle.addEventListener("click", () => activate(id));
       circle.addEventListener("pointerenter", () => hover(id));
       circle.addEventListener("pointerleave", () => hover(null));
@@ -352,6 +360,31 @@ function paint(dots: Map<string, Dot>, layout: Layout): void {
       els.label.remove();
       dotEls.delete(id);
     }
+  }
+
+  // Tab order follows DOM order: keep nodeGroup in layout order (chronological
+  // in timeline; center first, then chronological sweep in center view).
+  // Reorder only when the order actually changed — not per animation frame.
+  syncDomOrder(dots);
+}
+
+function syncDomOrder(dots: Map<string, Dot>): void {
+  const order = [...dots.keys()];
+  let same = order.length === domOrder.length;
+  if (same) {
+    for (let i = 0; i < order.length; i++) {
+      if (order[i] !== domOrder[i]) {
+        same = false;
+        break;
+      }
+    }
+  }
+  if (!same) {
+    for (const id of order) {
+      const els = dotEls.get(id);
+      if (els) nodeGroup.append(els.circle, els.label);
+    }
+    domOrder = order;
   }
 }
 
@@ -484,6 +517,8 @@ async function loadGraph(): Promise<Graph> {
 }
 
 async function main(): Promise<void> {
+  const perf = new URLSearchParams(window.location.search).has("perf");
+  const t0 = performance.now();
   graph = await loadGraph();
 
   const types = new Set<string>();
@@ -510,6 +545,19 @@ async function main(): Promise<void> {
   wireInteraction();
   applyTransform();
   refresh();
+  if (perf) {
+    // WHY: opt-in (?perf=1) measurement hook for the brief's 1k/10k pass;
+    // silent unless requested. Title mirrors the log so headless
+    // `--dump-dom` can read it when console capture is unavailable.
+    const layout0 = computeLayout();
+    const tPaint = performance.now();
+    paint(layout0.dots, layout0);
+    const line = `perf init=${(performance.now() - t0).toFixed(1)}ms paint=${(
+      performance.now() - tPaint
+    ).toFixed(1)}ms nodes=${graph.nodes.size} dots=${layout0.dots.size}`;
+    console.log(line);
+    document.title = line;
+  }
 }
 
 void main();

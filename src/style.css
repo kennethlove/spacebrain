@@ -113,6 +113,12 @@ svg { display: block; width: 100%; height: 100%; }
 .node:hover, .node:focus { stroke: var(--ink); }
 .node:focus-visible { outline: none; stroke: var(--ink); stroke-width: 3; }
 .node.selected { stroke: var(--ink); stroke-width: 3; }
+.node:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
 @media (prefers-reduced-motion: no-preference) {
   .node { transition: r 120ms ease; }
   .node:hover { r: 10; }

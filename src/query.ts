@@ -27,7 +27,10 @@ export function filterNodes(graph: Graph, filter: Filter): Node[] {
     if (filter.to && node.created > filter.to) continue;
     out.push(node);
   }
-  return out.sort((a, b) => a.created.getTime() - b.created.getTime());
+  return out.sort(
+    (a, b) =>
+      a.created.getTime() - b.created.getTime() || a.id.localeCompare(b.id),
+  );
 }
 
 function edgesOf(graph: Graph, id: string): Array<{ other: string; weight: number }> {
@@ -63,6 +66,7 @@ export function neighborhood(
   return out.sort(
     (a, b) =>
       b.significance - a.significance ||
-      a.node.created.getTime() - b.node.created.getTime(),
+      a.node.created.getTime() - b.node.created.getTime() ||
+      a.node.id.localeCompare(b.node.id),
   );
 }

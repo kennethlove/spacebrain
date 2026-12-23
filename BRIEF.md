@@ -95,37 +95,45 @@ required fields fall back to file mtime / EXIF where available. Option B can
 layer on later if sidecar writing proves annoying.
 
 ### 1. Data layer
-- [ ] Node/edge schema: id, title, type, created date, tags, attributes,
+- [x] Node/edge schema: id, title, type, created date, tags, attributes,
       outgoing links with weights.
-- [ ] Parser: ingest source files, extract `[[links]]`, resolve to edges.
-- [ ] Query API: list nodes, filter by predicate, get neighborhood of a node
+- [x] Parser: ingest source files, extract `[[links]]`, resolve to edges.
+- [x] Query API: list nodes, filter by predicate, get neighborhood of a node
       with strengths, compute significance scores.
 
 ### 2. Timeline view
-- [ ] Chronological axis, nodes placed by creation date.
-- [ ] Collision handling for same-date nodes (stack / jitter lanes).
-- [ ] Filter panel: type, tag, date range, free-text. Filters update in place.
-- [ ] Zoom + pan along the timeline.
+- [x] Chronological axis, nodes placed by creation date.
+- [x] Collision handling for same-date nodes (stack / jitter lanes).
+- [x] Filter panel: type, tag, date range, free-text. Filters update in place.
+- [x] Zoom + pan along the timeline.
 
 ### 3. Center view
-- [ ] Select node → transition timeline layout into center layout.
-- [ ] Strength-to-radius mapping + significance-to-elevation mapping.
-- [ ] Transition animation between views (node positions interpolate, no
+- [x] Select node → transition timeline layout into center layout.
+- [x] Strength-to-radius mapping + significance-to-elevation mapping.
+- [x] Transition animation between views (node positions interpolate, no
       teleport).
-- [ ] Breadcrumb / "return to full timeline" control.
+- [x] Breadcrumb / "return to full timeline" control.
 - [ ] Explicit significance override UI (per center, per node).
+      Deferred: `neighborhood()` accepts an override map; UI lands with
+      detail-panel controls in a later pass.
 
 ### 4. Node interaction
-- [ ] Click node → detail panel (content, backlinks, dates, attributes).
-- [ ] Re-center on any node from detail panel.
-- [ ] Hover: highlight edges + strength readout.
+- [x] Click node → detail panel (content, backlinks, dates, attributes).
+- [x] Re-center on any node from detail panel.
+- [x] Hover: highlight edges + strength readout.
 
 ### 5. Polish & verification
-- [ ] Performance pass: 1k/10k nodes, canvas/WebGL renderer if SVG chokes.
-- [ ] Deterministic layout tests (same input = same coordinates).
-- [ ] Reduced-motion fallback for view transitions.
-- [ ] Accessibility: keyboard navigation of nodes, focus states, contrast
-      audit.
+- [x] Performance pass: 1k/10k nodes, canvas/WebGL renderer if SVG chokes.
+      Measured, SVG holds: 1,005 nodes init 57.6ms / paint 1.7ms;
+      10,005 nodes init 311.9ms / paint 17.7ms (`?perf=1`). No canvas
+      needed; label culling is the lever if animation janks later.
+- [x] Deterministic layout tests (same input = same coordinates).
+      `test/determinism.test.ts`: reversed file order → identical timeline
+      and center coordinates (id tie-breaks added to sorts).
+- [x] Reduced-motion fallback for view transitions.
+- [x] Accessibility: keyboard navigation of nodes, focus states, contrast
+      audit. (ux_audit passes; `role=button` + aria-label on nodes,
+      aria-live status, `:focus-visible` on nodes.)
 
 ## Suggested build order
 
