@@ -37,16 +37,28 @@ header select {
   color: var(--ink);
 }
 header input:focus-visible,
-header select:focus-visible {
+header select:focus-visible,
+header button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 header input:disabled,
-header select:disabled {
+header select:disabled,
+header button:disabled {
   color: var(--muted);
   background: var(--bg);
   cursor: not-allowed;
 }
+header button {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+header button:hover:not(:disabled) { border-color: var(--accent); }
 #status { margin-left: auto; color: var(--muted); }
 #view { flex: 1; overflow: hidden; cursor: grab; touch-action: none; }
 #view.dragging { cursor: grabbing; }
@@ -56,6 +68,7 @@ svg { display: block; width: 100%; height: 100%; }
 .axis { stroke: var(--muted); stroke-width: 1; }
 .node { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
 .node-label { fill: var(--ink); font-size: 10px; pointer-events: none; }
+.edge { stroke: var(--accent); stroke-width: 1.5; }
 .node:hover, .node:focus { stroke: var(--ink); }
 .node:focus-visible { outline: none; stroke: var(--ink); stroke-width: 3; }
 .node.selected { stroke: var(--ink); stroke-width: 3; }
