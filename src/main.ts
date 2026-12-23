@@ -57,6 +57,16 @@ const typeSelect = must<HTMLSelectElement>("#filter-type");
 const fromInput = must<HTMLInputElement>("#filter-from");
 const toInput = must<HTMLInputElement>("#filter-to");
 const allButton = must<HTMLButtonElement>("#all-btn");
+const detail = must<HTMLElement>("#detail");
+const detailTitle = must<HTMLElement>("#detail-title");
+const detailMeta = must<HTMLElement>("#detail-meta");
+const detailBody = must<HTMLElement>("#detail-body");
+const detailBacklinksLabel = must<HTMLElement>("#detail-backlinks-label");
+const detailBacklinks = must<HTMLElement>("#detail-backlinks");
+const detailClose = must<HTMLButtonElement>("#detail-close");
+
+const BODY_LINK_RE = /\[\[([^\[\]|#]+)(?:#[^\[\]|]*)?(?:\|([^\[\]]+))?\]\]/g;
+let baseStatus = "";
 
 let graph: Graph;
 let mode: Mode = { kind: "timeline" };
@@ -92,13 +102,94 @@ function currentFilter(): Filter {
   return { text: textInput.value || undefined, type: type || undefined, from, to };
 }
 
-function resolveCenter(param: string): string | null {
+function setStatus(text: string): void {
+  baseStatus = text;
+  status.textContent = text;
+}
+
+function resolveTarget(param: string): string | null {
   if (graph.nodes.has(param)) return param;
   const lower = param.toLowerCase();
   for (const node of graph.nodes.values()) {
     if (node.title.toLowerCase() === lower) return node.id;
   }
   return null;
+}
+
+function openDetail(id: string): void {
+  const node = graph.nodes.get(id);
+  if (!node) return;
+  detailTitle.textContent = node.title;
+
+  detailMeta.replaceChildren();
+  const dl = document.createElement("dl");
+  const addRow = (key: string, value: string): void => {
+    const dt = document.createElement("dt");
+    dt.textContent = key;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.append(dt, dd);
+  };
+  addRow("created", node.created.toLocaleString());
+  addRow("updated", node.updated.toLocaleString());
+  for (const [key, value] of Object.entries(node.attributes)) {
+    const rendered = Array.isArray(value)
+      ? value.join(", ")
+      : typeof value === "object" && value !== null
+        ? JSON.stringify(value)
+        : String(value);
+    addRow(key, rendered);
+  }
+  detailMeta.append(dl);
+
+  detailBody.replaceChildren();
+  detailBody.hidden = node.body.trim() === "";
+  let last = 0;
+  for (const match of node.body.matchAll(BODY_LINK_RE)) {
+    const index = match.index ?? 0;
+    detailBody.append(document.createTextNode(node.body.slice(last, index)));
+    const target = resolveTarget((match[1] ?? "").trim());
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = match[2] ?? match[1] ?? "";
+    if (target) button.addEventListener("click", () => activate(target));
+    else button.disabled = true;
+    detailBody.append(button);
+    last = index + match[0].length;
+  }
+  detailBody.append(document.createTextNode(node.body.slice(last)));
+
+  const backs = [...graph.edges.values()].filter((edge) => edge.to === id);
+  detailBacklinksLabel.hidden = backs.length === 0;
+  detailBacklinks.replaceChildren();
+  for (const edge of backs) {
+    const source = graph.nodes.get(edge.from);
+    if (!source) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${source.title} ×${edge.weight}`;
+    button.addEventListener("click", () => activate(edge.from));
+    detailBacklinks.append(button);
+  }
+
+  detail.hidden = false;
+}
+
+function hover(id: string | null): void {
+  for (const line of edgeGroup.querySelectorAll(".edge.hot")) line.classList.remove("hot");
+  status.textContent = baseStatus;
+  if (!id || mode.kind !== "center") return;
+  if (id === mode.centerId) {
+    for (const line of edgeGroup.querySelectorAll(".edge")) line.classList.add("hot");
+    return;
+  }
+  for (const line of edgeGroup.querySelectorAll<SVGLineElement>(".edge")) {
+    if (line.dataset.neighbor !== id) continue;
+    line.classList.add("hot");
+    const neighbor = graph.nodes.get(id);
+    if (neighbor) status.textContent = `${baseStatus} · ${neighbor.title} ×${line.dataset.strength}`;
+    return;
+  }
 }
 
 function timelineLayout(): Layout {
@@ -126,9 +217,9 @@ function timelineLayout(): Layout {
     min.getTime() === max.getTime()
       ? min.toLocaleDateString()
       : `${min.toLocaleDateString()} → ${max.toLocaleDateString()}`;
-  status.textContent = `${nodes.length} nodes · ${range}${
+  setStatus(`${nodes.length} nodes · ${range}${
     graph.dangling.length ? ` · ${graph.dangling.length} dangling links` : ""
-  }`;
+  }`);
   return { dots, edges: [], ticks, axisWidth: width };
 }
 
@@ -171,7 +262,7 @@ function centerLayout(centerId: string): Layout {
     edges.push({ from: center.id, to: p.id, strength: p.strength, maxStrength });
   }
 
-  status.textContent = `centered on ${center.title} · ${placed.length} related`;
+  setStatus(`centered on ${center.title} · ${placed.length} related`);
   return { dots, edges, ticks: [], axisWidth: BASE_WIDTH };
 }
 
@@ -207,6 +298,8 @@ function paint(dots: Map<string, Dot>, layout: Layout): void {
     edgeGroup.append(
       el("line", {
         class: "edge",
+        "data-neighbor": edge.to,
+        "data-strength": edge.strength,
         x1: from.x,
         y1: from.y,
         x2: to.x,
@@ -224,6 +317,10 @@ function paint(dots: Map<string, Dot>, layout: Layout): void {
     if (!els) {
       const circle = el("circle", { class: "node", tabindex: "0", "data-id": id });
       circle.addEventListener("click", () => activate(id));
+      circle.addEventListener("pointerenter", () => hover(id));
+      circle.addEventListener("pointerleave", () => hover(null));
+      circle.addEventListener("focus", () => hover(id));
+      circle.addEventListener("blur", () => hover(null));
       circle.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -305,6 +402,7 @@ function activate(id: string): void {
     mode = { kind: "center", centerId: id };
   }
   syncBreadcrumb();
+  openDetail(id);
   refresh();
 }
 
@@ -371,6 +469,9 @@ function wireInteraction(): void {
     input.addEventListener("input", refresh);
   }
   allButton.addEventListener("click", toTimeline);
+  detailClose.addEventListener("click", () => {
+    detail.hidden = true;
+  });
 }
 
 async function loadGraph(): Promise<Graph> {
@@ -399,8 +500,11 @@ async function main(): Promise<void> {
 
   const deepLink = new URLSearchParams(window.location.search).get("center");
   if (deepLink) {
-    const resolved = resolveCenter(deepLink);
-    if (resolved) mode = { kind: "center", centerId: resolved };
+    const resolved = resolveTarget(deepLink);
+    if (resolved) {
+      mode = { kind: "center", centerId: resolved };
+      openDetail(resolved);
+    }
   }
   syncBreadcrumb();
   wireInteraction();
